@@ -1,0 +1,32 @@
+# Build profiles for arduino-cli. Platform and libraries are installed
+# automatically on the first build:
+#   arduino-cli compile --profile nodemcuv2
+#   arduino-cli upload  --profile nodemcuv2 -p <serial port>
+profiles:
+  nodemcuv2:
+    notes: NodeMCU 1.0 (ESP-12E Module)
+    fqbn: esp8266:esp8266:nodemcuv2
+    platforms:
+      - platform: esp8266:esp8266 (3.1.2)
+        platform_index_url: https://arduino.esp8266.com/stable/package_esp8266com_index.json
+    libraries:
+      - WiFiManager (2.0.17)
+      - PubSubClient (2.8)
+      - Adafruit NeoPixel (1.16.0)
+      - Adafruit MPR121 (1.2.1)
+      - Adafruit BusIO (1.17.4)
+
+  d1_mini:
+    notes: LOLIN (WEMOS) D1 R2 & mini
+    fqbn: esp8266:esp8266:d1_mini
+    platforms:
+      - platform: esp8266:esp8266 (3.1.2)
+        platform_index_url: https://arduino.esp8266.com/stable/package_esp8266com_index.json
+    libraries:
+      - WiFiManager (2.0.17)
+      - PubSubClient (2.8)
+      - Adafruit NeoPixel (1.16.0)
+      - Adafruit MPR121 (1.2.1)
+      - Adafruit BusIO (1.17.4)
+
+default_profile: nodemcuv2

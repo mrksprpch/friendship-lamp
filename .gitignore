@@ -1,0 +1,12 @@
+# Credentials - never commit
+friendship-lamp/secrets.h
+
+# Build output
+build/
+.pio/
+.vscode/
+*.bin
+*.elf
+
+# Generated documentation
+docs/

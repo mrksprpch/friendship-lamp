@@ -1,0 +1,17 @@
+# Generate the API documentation with:  doxygen
+# Output: docs/html/index.html
+PROJECT_NAME           = "Friendship Lamp"
+PROJECT_BRIEF          = "Two lamps that light up in the same colour, wherever they are"
+OUTPUT_DIRECTORY       = docs
+INPUT                  = friendship-lamp README.md
+FILE_PATTERNS          = *.h *.cpp *.ino
+EXCLUDE                = friendship-lamp/secrets.h
+EXTENSION_MAPPING      = ino=C++
+USE_MDFILE_AS_MAINPAGE = README.md
+EXTRACT_ALL            = YES
+EXTRACT_STATIC         = YES
+EXTRACT_ANON_NSPACES   = YES
+ENABLE_PREPROCESSING   = YES
+GENERATE_LATEX         = NO
+QUIET                  = YES
+HAVE_DOT               = NO

@@ -1,0 +1,19 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  arduino-cli:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        profile: [nodemcuv2, d1_mini]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/setup-arduino-cli@v2
+      - name: Use example credentials
+        run: cp friendship-lamp/secrets.example.h friendship-lamp/secrets.h
+      - name: Compile
+        run: arduino-cli compile --profile ${{ matrix.profile }} friendship-lamp
