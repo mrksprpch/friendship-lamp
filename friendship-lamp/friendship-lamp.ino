@@ -8,7 +8,7 @@
  *
  * Touch gestures:
  *   tap                 send the current colour to the other lamp
- *                       (if the lamp is off, it first lights up in your own colour)
+ *                       (if the lamp is off, it lights up again in its previous colour)
  *   hold                cycle through colours; release to send the colour,
  *                       both lamps then show it
  *   double tap          switch both lamps off
@@ -94,6 +94,7 @@ struct Lamp {
 Lamp lamp = { false, DEFAULT_HUE, false, DEFAULT_HUE };
 
 uint16_t feedbackHue = 0;   /**< colour of the "delivered" flash */
+bool feedbackFlash = false; /**< flash when the partner confirms; off for "off" commands */
 
 /** @brief Colour wheel mode while holding: none, colour to send, or own colour. */
 enum class Cycle : uint8_t { None, Send, Own };
@@ -123,7 +124,6 @@ void showHue(uint16_t hue, bool own)
 void turnOff()
 {
     lamp.on = false;
-    lamp.showsOwn = false;
     display::setBase(false, lamp.hue);
 }
 
@@ -134,6 +134,7 @@ void turnOff()
 void sendColor(uint16_t hue)
 {
     feedbackHue = hue;
+    feedbackFlash = true;
     mqtt_link::sendColor(hue);
 }
 
@@ -152,17 +153,20 @@ uint16_t cycleHue()
 
 /**
  * @brief React to a finished tap sequence.
- * @param taps Number of taps: 1 = send colour, 2 = both off, 3+ = toggle own colour locally.
+ * @param taps Number of taps: 1 = send colour (switching the lamp back on in its
+ *             previous colour if it is off), 2 = both off, 3+ = toggle own colour locally.
  */
 void onTaps(uint8_t taps)
 {
     if (taps == 1) {
         if (!lamp.on)
-            showHue(lamp.ownHue, true);
+            showHue(lamp.hue, lamp.showsOwn);   /* back to the colour shown before */
         sendColor(lamp.hue);
     } else if (taps == 2) {
+        /* No confirmation flash: a lamp that is off should stay dark.
+         * A failed delivery is still shown by two red flashes. */
         turnOff();
-        feedbackHue = lamp.ownHue;
+        feedbackFlash = false;
         mqtt_link::sendOff();
     } else if (lamp.on && lamp.showsOwn) {
         turnOff();
@@ -230,7 +234,7 @@ void handleGestures()
 const mqtt_link::Handlers linkHandlers = {
     /* colorReceived  */ [](uint16_t hue) { showHue(hue, false); },
     /* offReceived    */ []() { turnOff(); },
-    /* delivered      */ []() { display::play(display::Effect::Delivered, feedbackHue); },
+    /* delivered      */ []() { if (feedbackFlash) display::play(display::Effect::Delivered, feedbackHue); },
     /* notDelivered   */ []() { display::play(display::Effect::NotDelivered); },
     /* partnerOnline  */ []() { display::play(display::Effect::PartnerOnline); },
     /* partnerOffline */ []() { display::play(display::Effect::PartnerOffline); },

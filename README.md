@@ -23,7 +23,7 @@ broker in the cloud, encrypted with TLS.
 
 | Gesture | Effect |
 |---|---|
-| **Tap** | Send the colour your lamp is showing to the other lamp. If your lamp is off, it first lights up in your own colour. |
+| **Tap** | Send the colour your lamp is showing to the other lamp. If your lamp is off, it first lights up again in the colour it showed before. |
 | **Hold** | Colours cycle, starting at the current one. **Release** to send the colour; both lamps show it. |
 | **Double tap** | Switch both lamps off. |
 | **Triple tap** | Switch your own lamp on in your own colour, or off if it already shows it. Local only. |
