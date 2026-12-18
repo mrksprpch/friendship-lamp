@@ -17,6 +17,11 @@ namespace clock_time {
 void begin();
 
 /**
+ * @brief Log once when the clock has been set. Call this from loop().
+ */
+void loop();
+
+/**
  * @brief Check whether the clock has been set.
  * @return true once a valid time was received via NTP.
  */

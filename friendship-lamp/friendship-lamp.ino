@@ -40,11 +40,14 @@
 #include "display.h"
 #include "gestures.h"
 #include "leds.h"
+#include "logger.h"
 #include "mqtt_link.h"
 #include "touch.h"
 #include "wifi_setup.h"
 
 namespace {
+
+constexpr const char *TAG = "lamp";
 
 /* ---- persistent settings ------------------------------------------------ */
 
@@ -116,6 +119,7 @@ void showHue(uint16_t hue, bool own)
     lamp.hue = hue;
     lamp.showsOwn = own;
     display::setBase(true, hue);
+    LOG_I(TAG, "on, hue %u%s", hue, own ? " (own colour)" : "");
 }
 
 /**
@@ -125,6 +129,7 @@ void turnOff()
 {
     lamp.on = false;
     display::setBase(false, lamp.hue);
+    LOG_I(TAG, "off");
 }
 
 /**
@@ -198,6 +203,7 @@ void onHoldEnd()
     if (storeAsOwn) {
         lamp.ownHue = hue;
         saveOwnHue(hue);
+        LOG_I(TAG, "own colour stored: hue %u", hue);
     }
     showHue(hue, storeAsOwn);
     display::jumpToBase();
@@ -287,7 +293,7 @@ void offerWifiReset()
     constexpr uint8_t  PULSE_LEVEL = 30;
     constexpr uint8_t  PROGRESS_LEVEL = 40;
 
-    Serial.println(F("Wi-Fi reset: touch and hold while the lamp pulses white"));
+    LOG_I(TAG, "Wi-Fi reset: touch and hold while the lamp pulses white");
 
     uint32_t start = millis();
     while (millis() - start < RESET_WINDOW_MS && !touch::isTouched()) {
@@ -306,7 +312,7 @@ void offerWifiReset()
 
             uint32_t held = millis() - pressStart;
             if (held >= RESET_HOLD_MS) {
-                Serial.println(F("Erasing Wi-Fi credentials"));
+                LOG_W(TAG, "Wi-Fi reset confirmed");
                 for (int i = 0; i < 3; i++) {
                     leds::fill(90, 0, 150);
                     leds::show();
@@ -328,7 +334,7 @@ void offerWifiReset()
             leds::show();
             delay(20);
         }
-        Serial.println(F("Wi-Fi reset cancelled"));
+        LOG_I(TAG, "Wi-Fi reset cancelled");
     }
 
     leds::clear();
@@ -342,8 +348,9 @@ void offerWifiReset()
  */
 void setup()
 {
-    Serial.begin(115200);
-    Serial.println(F("\nFriendship Lamp starting"));
+    logger::begin(SERIAL_BAUD);
+    LOG_I(TAG, "Friendship Lamp %s starting (reset reason: %s)",
+          FIRMWARE_VERSION, ESP.getResetReason().c_str());
 
     leds::begin();
     touch::begin();
@@ -353,7 +360,8 @@ void setup()
     showHue(lamp.ownHue, true);
 
     snprintf(deviceId, sizeof(deviceId), "%06x", ESP.getChipId());
-    Serial.printf("Lamp ID: %s\n", deviceId);
+    LOG_I(TAG, "lamp ID %s, %d LEDs, max. %d mA, free heap %u bytes",
+          deviceId, LED_COUNT, MAX_MILLIAMPS, ESP.getFreeHeap());
 
     offerWifiReset();
     wifi_setup::begin();
@@ -367,6 +375,7 @@ void setup()
 void loop()
 {
     wifi_setup::loop();
+    clock_time::loop();
     mqtt_link::loop();
     handleGestures();
     display::render(currentStatus(), cycle != Cycle::None, cycleHue());

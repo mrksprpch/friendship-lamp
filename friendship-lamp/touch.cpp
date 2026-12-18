@@ -17,8 +17,11 @@
 #include <Wire.h>
 
 #include "config.h"
+#include "logger.h"
 
 namespace {
+
+constexpr const char *TAG = "touch";
 
 /* MPR121 registers, see the NXP MPR121 data sheet. */
 constexpr uint8_t REG_OOR_STATUS_L = 0x02;  /* out-of-range status, electrodes 0..7 */
@@ -67,7 +70,7 @@ uint8_t chargeTimeRegister()       { return REG_CDT_0 + electrode / 2; }
 uint8_t chargeTimeShift()          { return (electrode % 2) ? 4 : 0; }
 
 /**
- * @brief Print the result of the MPR121 auto-configuration to the serial port.
+ * @brief Log the result of the MPR121 auto-configuration (debug level).
  */
 void printDiagnostics()
 {
@@ -76,13 +79,13 @@ void printDiagnostics()
     uint8_t current = sensor.readRegister8(REG_CDC_0 + electrode) & 0x3F;
     uint8_t time = (sensor.readRegister8(chargeTimeRegister()) >> chargeTimeShift()) & 0x07;
 
-    Serial.printf("Touch: electrode %u, charge %u uA, time step %u, baseline %d, reading %d\n",
-                  electrode, current, time,
-                  sensor.baselineData(electrode), sensor.filteredData(electrode));
+    LOG_D(TAG, "auto-config: electrode %u, %u uA, step %u, baseline %d, reading %d",
+          electrode, current, time,
+          sensor.baselineData(electrode), sensor.filteredData(electrode));
     if ((((uint16_t)oorHigh << 8) | oorLow) & (1u << electrode))
-        Serial.println(F("Touch: electrode out of range after auto-configuration"));
+        LOG_D(TAG, "auto-config: electrode out of range");
     if (oorHigh & AUTOCONFIG_FAILED)
-        Serial.println(F("Touch: auto-configuration failed (usually caused by unused electrodes)"));
+        LOG_D(TAG, "auto-config failed (usually caused by unused electrodes)");
 }
 
 /**
@@ -129,7 +132,7 @@ void calibrate()
 
     for (uint8_t time = 1; time <= MAX_CHARGE_TIME; time++) {
         uint16_t reading = measure(ecr, MAX_CHARGE_CURRENT, time);
-        Serial.printf("Touch calibration: %u uA, step %u -> %u\n", MAX_CHARGE_CURRENT, time, reading);
+        LOG_D(TAG, "calibration: %u uA, step %u -> %u", MAX_CHARGE_CURRENT, time, reading);
         if (reading > bestReading) {
             bestReading = reading;
             bestCurrent = MAX_CHARGE_CURRENT;
@@ -140,7 +143,7 @@ void calibrate()
             uint8_t current = constrain((uint32_t)MAX_CHARGE_CURRENT * CALIBRATION_TARGET / reading,
                                         1, MAX_CHARGE_CURRENT);
             uint16_t adjusted = measure(ecr, current, time);
-            Serial.printf("Touch calibration: %u uA, step %u -> %u\n", current, time, adjusted);
+            LOG_D(TAG, "calibration: %u uA, step %u -> %u", current, time, adjusted);
             if (adjusted < CALIBRATION_MAX) {
                 bestCurrent = current;
                 bestTime = time;
@@ -159,9 +162,9 @@ void calibrate()
     sensor.writeRegister(REG_FDL_FALLING, 0x0A);
 
     measure(ecr, bestCurrent, bestTime);
-    Serial.printf("Touch: using %u uA, step %u, reading %u\n", bestCurrent, bestTime, bestReading);
+    LOG_I(TAG, "calibrated: %u uA, step %u, reading %u", bestCurrent, bestTime, bestReading);
     if (bestReading < READING_TOO_LOW)
-        Serial.println(F("Touch: reading still too low - short to GND or plate far too large?"));
+        LOG_W(TAG, "reading too low - short to GND or plate far too large?");
 }
 
 /**
@@ -196,7 +199,7 @@ void updateDetector(int difference)
 
 #if TOUCH_DEBUG
 /**
- * @brief Print the largest difference of the last 0.5 s (TOUCH_DEBUG only).
+ * @brief Log the largest difference of the last 0.5 s (TOUCH_DEBUG only).
  * @param now Current time in ms.
  * @param baseline Current baseline value.
  * @param reading Current filtered reading.
@@ -218,8 +221,8 @@ void debugPrint(uint32_t now, int baseline, int reading)
 
     if (now - lastPrint > 500) {
         lastPrint = now;
-        Serial.printf("Touch: baseline %d, reading %d, max. difference %d%s\n",
-                      baselineAtMax, readingAtMax, maxDifference, anyTouch ? " (touched)" : "");
+        LOG_I(TAG, "baseline %d, reading %d, max. difference %d%s",
+              baselineAtMax, readingAtMax, maxDifference, anyTouch ? " (touched)" : "");
         maxDifference = INT16_MIN;
         anyTouch = false;
     }
@@ -235,11 +238,11 @@ bool begin()
     Wire.begin(TOUCH_SDA_PIN, TOUCH_SCL_PIN);
     sensorFound = sensor.begin(TOUCH_I2C_ADDRESS, &Wire, TOUCH_THRESHOLD, RELEASE_THRESHOLD);
     if (!sensorFound) {
-        Serial.println(F("Touch: MPR121 not found - check wiring (SDA, SCL, 3V3, GND, ADD to GND)"));
+        LOG_E(TAG, "MPR121 not found - check wiring (SDA, SCL, 3V3, GND, ADD to GND)");
         return false;
     }
 
-    Serial.println(F("Touch: MPR121 found"));
+    LOG_I(TAG, "MPR121 found at 0x%02X, electrode %u", TOUCH_I2C_ADDRESS, electrode);
     delay(100);
     printDiagnostics();
     if (TOUCH_CALIBRATE)

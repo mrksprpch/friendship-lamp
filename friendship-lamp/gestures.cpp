@@ -10,10 +10,12 @@
 #include <Arduino.h>
 
 #include "config.h"
+#include "logger.h"
 #include "touch.h"
 
 namespace {
 
+constexpr const char *TAG = "gesture";
 constexpr uint32_t DEBOUNCE_MS = 30;
 
 bool lastRaw = false;
@@ -49,19 +51,19 @@ Gesture update()
         pressing = true;
         pressStart = now;
         if (tapCount > 0)
-            Serial.printf("Pause: %lu ms\n", (unsigned long)(now - lastTapEnd));
+            LOG_D(TAG, "pause %lu ms", (unsigned long)(now - lastTapEnd));
     }
 
     if (pressed && pressing && !holding && now - pressStart > HOLD_MS) {
         holding = true;
         uint8_t taps = tapCount;
         tapCount = 0;
-        Serial.println(F("Hold"));
+        LOG_I(TAG, "hold (after %u tap(s))", taps);
         return { Event::HoldStart, taps };
     }
 
     if (changed && !pressed) {
-        Serial.printf("Touch: %lu ms\n", (unsigned long)(now - pressStart));
+        LOG_D(TAG, "touch %lu ms", (unsigned long)(now - pressStart));
         bool wasHolding = holding;
         bool wasPressing = pressing;
         holding = false;
@@ -77,7 +79,7 @@ Gesture update()
     if (!pressing && tapCount > 0 && now - lastTapEnd >= MULTI_TAP_MS) {
         uint8_t taps = tapCount;
         tapCount = 0;
-        Serial.printf("%u tap(s)\n", taps);
+        LOG_I(TAG, "%u tap(s)", taps);
         return { Event::Taps, taps };
     }
 

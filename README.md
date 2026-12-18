@@ -163,7 +163,20 @@ in `docs/html/`, run `doxygen` in the repository root.
 
 ## Troubleshooting
 
-Open the serial monitor at **115200 baud**.
+Open the serial monitor at **115200 baud**. Every line shows the uptime, the
+level (ERR, WRN, INF, DBG) and the module:
+
+```
+[     4.210] INF wifi    connected to "MyWiFi", IP 192.168.1.23, signal -61 dBm
+[     4.874] INF clock   time synchronised: 2026-12-18 19:51:07
+[     6.102] INF mqtt    connected as flamp-1ac8e3, group "alice-and-bob"
+[    20.517] INF gesture 1 tap(s)
+[    20.518] INF mqtt    sent 1ac8e3,11204,8148
+[    20.690] INF mqtt    delivered (acknowledged by 164fd3 after 172 ms)
+```
+
+Set `LOG_LEVEL` in `config.h` to `LOG_LEVEL_DEBUG` for more detail (touch
+durations, calibration, raw MQTT messages).
 
 - `state=4` or `state=5`: wrong user or password (lamp pulses red).
 - `state=-2 tls=0`: broker not reachable. The following lines show whether DNS,
@@ -185,6 +198,7 @@ friendship-lamp/          Arduino sketch
   clock.*                 NTP time, night mode
   display.*               base light, effects, status signals
   gestures.*              taps and holds from touch input
+  logger.*                serial log output
   leds.*                  LED frame buffer, current limit, dimming
   mqtt_link.*             MQTT protocol between the lamps
   touch.*                 MPR121 driver and calibration

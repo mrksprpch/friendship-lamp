@@ -15,9 +15,11 @@
 #include "ca_certs.h"
 #include "clock.h"
 #include "config.h"
+#include "logger.h"
 
 namespace {
 
+constexpr const char *TAG = "mqtt";
 constexpr uint16_t SOCKET_TIMEOUT_S    = 10;
 constexpr uint8_t  MAX_DIAGNOSTIC_RUNS = 3;
 constexpr size_t   MAX_MESSAGE_LENGTH  = 64;
@@ -55,6 +57,7 @@ uint32_t sentAt = 0;
 void publishCommand(const char *value)
 {
     if (!mqtt.connected()) {
+        LOG_W(TAG, "not connected - command \"%s\" not sent", value);
         awaitingAck = false;
         handlers.notDelivered();
         return;
@@ -65,10 +68,11 @@ void publishCommand(const char *value)
     char payload[40];
     snprintf(payload, sizeof(payload), "%s,%u,%s", ownId, pendingId, value);
     mqtt.publish(topicCommand.c_str(), payload, false);
-    Serial.printf("Sent: %s\n", payload);
+    LOG_I(TAG, "sent %s", payload);
 
     if (partner == Partner::Offline) {
         /* The partner is known to be switched off. */
+        LOG_W(TAG, "partner is offline - not delivered");
         awaitingAck = false;
         handlers.notDelivered();
     } else {
@@ -91,6 +95,7 @@ void handleCommand(char *message)
     if (!sender || !id || !value || strcmp(sender, ownId) == 0)
         return;
 
+    LOG_I(TAG, "received %s from %s", value, sender);
     if (strcmp(value, "off") == 0)
         handlers.offReceived();
     else
@@ -116,6 +121,8 @@ void handleAck(char *message)
         return;
 
     if (awaitingAck && (uint16_t)strtoul(id, nullptr, 10) == pendingId) {
+        LOG_I(TAG, "delivered (acknowledged by %s after %lu ms)", receiver,
+              (unsigned long)(millis() - sentAt));
         awaitingAck = false;
         handlers.delivered();
     }
@@ -131,6 +138,7 @@ void handleStatus(const char *lamp, const char *state)
     if (strcmp(lamp, ownId) == 0)
         return;
 
+    LOG_I(TAG, "lamp %s is %s", lamp, state);
     if (strcmp(state, "online") == 0) {
         if (partner != Partner::Online)
             handlers.partnerOnline();
@@ -151,11 +159,13 @@ void handleStatus(const char *lamp, const char *state)
 void onMessage(char *topic, byte *payload, unsigned int length)
 {
     char message[MAX_MESSAGE_LENGTH];
-    if (length >= sizeof(message))
+    if (length >= sizeof(message)) {
+        LOG_W(TAG, "message on %s too long (%u bytes), ignored", topic, length);
         return;
+    }
     memcpy(message, payload, length);
     message[length] = '\0';
-    Serial.printf("Received [%s]: %s\n", topic, message);
+    LOG_D(TAG, "message on %s: %s", topic, message);
 
     if (topicCommand == topic)
         handleCommand(message);
@@ -180,28 +190,28 @@ void diagnoseConnection()
         return;
     runs++;
 
-    Serial.printf("  MQTT_HOST \"%s\", port %d, free heap %u bytes\n",
-                  MQTT_HOST, MQTT_PORT, ESP.getFreeHeap());
+    LOG_W(TAG, "diagnosis: host \"%s\", port %d, free heap %u bytes",
+          MQTT_HOST, MQTT_PORT, ESP.getFreeHeap());
     if (strstr(MQTT_HOST, "://") || strchr(MQTT_HOST, ':') || strchr(MQTT_HOST, '/'))
-        Serial.println(F("  -> MQTT_HOST must be a host name only, without mqtts://, port or path"));
+        LOG_E(TAG, "MQTT_HOST must be a host name only, without mqtts://, port or path");
 
     char tlsError[96];
     if (tlsClient.getLastSSLError(tlsError, sizeof(tlsError)))
-        Serial.printf("  -> TLS: %s\n", tlsError);
+        LOG_W(TAG, "TLS: %s", tlsError);
 
     IPAddress ip;
     if (!WiFi.hostByName(MQTT_HOST, ip)) {
-        Serial.println(F("  -> DNS lookup failed: is MQTT_HOST spelled correctly?"));
+        LOG_E(TAG, "DNS lookup failed - is MQTT_HOST spelled correctly?");
         return;
     }
-    Serial.printf("  -> DNS ok: %s\n", ip.toString().c_str());
+    LOG_W(TAG, "DNS ok: %s", ip.toString().c_str());
 
     WiFiClient probe;
     if (!probe.connect(ip, MQTT_PORT)) {
-        Serial.println(F("  -> port unreachable: deployment stopped, wrong port or blocked by the network"));
+        LOG_E(TAG, "port unreachable - deployment stopped, wrong port or blocked by the network");
     } else {
         probe.stop();
-        Serial.println(F("  -> port reachable, but the TLS handshake fails (certificate or memory)"));
+        LOG_E(TAG, "port reachable, but the TLS handshake fails (certificate or memory)");
     }
 }
 
@@ -222,12 +232,12 @@ void connect()
     lastAttempt = millis();
 
     String clientId = String("flamp-") + ownId;
-    Serial.print(F("Connecting to MQTT broker ... "));
+    LOG_I(TAG, "connecting to %s:%d", MQTT_HOST, MQTT_PORT);
 
     /* Last will: the broker announces "offline" when this lamp disappears. */
     if (mqtt.connect(clientId.c_str(), MQTT_USER, MQTT_PASS,
                      topicOwnStatus.c_str(), 1, true, "offline")) {
-        Serial.println(F("ok"));
+        LOG_I(TAG, "connected as %s, group \"%s\"", clientId.c_str(), LAMP_GROUP);
         fatalError = false;
         mqtt.subscribe(topicCommand.c_str(), 1);
         mqtt.subscribe(topicAck.c_str(), 1);
@@ -240,8 +250,10 @@ void connect()
     int tlsError = tlsClient.getLastSSLError();
     /* States 1..5: broker refused (e.g. credentials); TLS errors 33..63: certificate. */
     fatalError = (state >= 1 && state <= 5) || (tlsError >= 33 && tlsError <= 63);
-    Serial.printf("failed, state=%d tls=%d (%s)\n", state, tlsError,
-                  fatalError ? "check credentials/certificate" : "no connection");
+    if (fatalError)
+        LOG_E(TAG, "connection refused, state=%d tls=%d - check credentials/certificate", state, tlsError);
+    else
+        LOG_W(TAG, "connection failed, state=%d tls=%d", state, tlsError);
     if (state == MQTT_CONNECTION_TIMEOUT || state == MQTT_CONNECT_FAILED)
         diagnoseConnection();
 }
@@ -273,7 +285,13 @@ void loop()
     connect();
     mqtt.loop();
 
+    static bool wasConnected = false;
+    if (wasConnected && !mqtt.connected())
+        LOG_W(TAG, "connection lost (state=%d)", mqtt.state());
+    wasConnected = mqtt.connected();
+
     if (awaitingAck && millis() - sentAt > ACK_TIMEOUT_MS) {
+        LOG_W(TAG, "no acknowledgement within %u ms - not delivered", ACK_TIMEOUT_MS);
         awaitingAck = false;
         handlers.notDelivered();
     }

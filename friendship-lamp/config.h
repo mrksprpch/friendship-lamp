@@ -20,6 +20,13 @@
 #error "secrets.h not found: copy secrets.example.h to secrets.h and enter your credentials."
 #endif
 
+/* ---- General ------------------------------------------------------------ */
+
+#define FIRMWARE_VERSION     "1.0.0"   /**< shown in the log at start-up */
+#define SERIAL_BAUD          115200    /**< baud rate of the serial monitor */
+/** Log detail: LOG_LEVEL_ERROR, _WARN, _INFO or _DEBUG (see logger.h). */
+#define LOG_LEVEL            LOG_LEVEL_INFO
+
 /* ---- MQTT --------------------------------------------------------------- */
 
 #define MQTT_PORT            8883      /**< MQTT over TLS */
@@ -63,7 +70,7 @@
 #define RELEASE_PERCENT      60        /**< touch ends below this share (%) of its peak */
 
 #define TOUCH_CALIBRATE      1         /**< 1 = own charge calibration instead of MPR121 auto-config */
-#define TOUCH_DEBUG          0         /**< 1 = print sensor readings every 0.5 s */
+#define TOUCH_DEBUG          0         /**< 1 = log sensor readings every 0.5 s */
 
 /* ---- Behaviour ---------------------------------------------------------- */
 
