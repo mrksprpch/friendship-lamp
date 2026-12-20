@@ -54,6 +54,9 @@ void clear();
 
 /**
  * @brief Set one pixel in the frame buffer.
+ * Index 0 is the bottom of the lamp, regardless of how the strip is mounted
+ * (see LED_STRIP_REVERSED).
+ *
  * @param index Pixel index, 0..LED_COUNT-1. Out-of-range indices are ignored.
  * @param r Red component, 0..255.
  * @param g Green component, 0..255.

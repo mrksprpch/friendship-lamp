@@ -27,11 +27,23 @@ constexpr uint32_t ONLINE_MS         = 5000;
 constexpr uint32_t ONLINE_FADE_IN    = 500;
 constexpr uint32_t ONLINE_FADE_OUT   = 1000;
 constexpr uint32_t ONLINE_TURNS      = 2;
-constexpr uint32_t OFFLINE_MS        = 3000;
-constexpr uint32_t OFFLINE_FADE_IN   = 300;
-constexpr float    OFFLINE_START     = 400.0f;
-constexpr float    OFFLINE_SPREAD    = 2200.0f;
-constexpr float    OFFLINE_LED_FADE  = 400.0f;
+/* "Good bye" when the partner goes offline: fade in, breathe twice, collapse
+ * into the middle like an old CRT screen switching off, then glow out. */
+constexpr uint32_t BYE_FADE_IN_MS    = 400;
+constexpr uint32_t BYE_BREATH_MS     = 1600;   /* one calm breath */
+constexpr uint32_t BYE_BREATHS       = 2;
+constexpr uint32_t BYE_COLLAPSE_MS   = 700;
+constexpr uint32_t BYE_GLOW_MS       = 2300;
+constexpr uint32_t BYE_BREATH_START  = BYE_FADE_IN_MS;
+constexpr uint32_t BYE_COLLAPSE_START = BYE_BREATH_START + BYE_BREATHS * BYE_BREATH_MS;
+constexpr uint32_t BYE_GLOW_START    = BYE_COLLAPSE_START + BYE_COLLAPSE_MS;
+constexpr uint32_t OFFLINE_MS        = BYE_GLOW_START + BYE_GLOW_MS;   /* 6.6 s */
+constexpr float    BYE_BREATH_MIN    = 0.35f;  /* darkest point of a breath */
+constexpr float    BYE_WARM_MIX      = 0.7f;   /* how far the colour turns warm white */
+constexpr float    BYE_NEIGHBOUR     = 0.25f;  /* glow of the LEDs next to the centre */
+constexpr float    BYE_PULSE_END     = 0.4f;   /* share of the glow phase used for the last pulse */
+constexpr float    BYE_PULSE_DEPTH   = 0.6f;   /* how far the glow dims before swelling again */
+constexpr uint8_t  WARM_WHITE[3]     = { 255, 147, 60 };
 
 bool baseOn = false;
 uint16_t baseHue = 0;
@@ -138,20 +150,106 @@ void drawPartnerOnline(uint32_t t)
 }
 
 /**
- * @brief Draw the "partner offline" signal: blue light going out LED by LED.
+ * @brief Smooth 0..1 transition with zero slope at both ends.
+ * @param x Progress, clamped to 0..1.
+ * @return 3x^2 - 2x^3.
+ */
+float smoothstep(float x)
+{
+    x = constrain(x, 0.0f, 1.0f);
+    return x * x * (3.0f - 2.0f * x);
+}
+
+/**
+ * @brief Colour of the "good bye": the lamp's current colour, warm white if it is off.
+ * @param[out] rgb Red, green and blue component.
+ */
+void goodbyeColor(float rgb[3])
+{
+    if (baseOn) {
+        baseTarget(rgb);
+        return;
+    }
+    for (int ch = 0; ch < 3; ch++)
+        rgb[ch] = WARM_WHITE[ch];
+}
+
+/**
+ * @brief Set one LED to a colour that is partly turned towards warm white.
+ * @param index Pixel index.
+ * @param rgb Base colour.
+ * @param warm Share of warm white, 0..1.
+ * @param level Brightness, 0..1.
+ */
+void setWarmed(int index, const float rgb[3], float warm, float level)
+{
+    uint8_t out[3];
+    for (int ch = 0; ch < 3; ch++)
+        out[ch] = (rgb[ch] + (WARM_WHITE[ch] - rgb[ch]) * warm) * level + 0.5f;
+    leds::set(index, out[0], out[1], out[2]);
+}
+
+/**
+ * @brief Brightness share of an LED in the final glow.
+ * @param index Pixel index.
+ * @return 1 for the middle LED, BYE_NEIGHBOUR for its neighbours, 0 otherwise.
+ */
+float glowShare(int index)
+{
+    int distance = abs(index - LED_COUNT / 2);
+    if (distance == 0)
+        return 1.0f;
+    return distance == 1 ? BYE_NEIGHBOUR : 0.0f;
+}
+
+/**
+ * @brief Draw the "partner offline" signal, a gentle good bye.
+ *
+ * Fades in, breathes twice, collapses from both ends into the middle like an
+ * old CRT screen switching off, and glows out in the centre with a last soft
+ * pulse. Uses the current colour of the lamp, which both lamps share.
+ *
  * @param t Time since the effect started, in ms.
  */
 void drawPartnerOffline(uint32_t t)
 {
-    float fadeIn = t < OFFLINE_FADE_IN ? t / (float)OFFLINE_FADE_IN : 1.0f;
-    for (int i = 0; i < LED_COUNT; i++) {
-        /* LEDs go out one after another, from the last to the first. */
-        float start = OFFLINE_START + (LED_COUNT - 1 - i) * (OFFLINE_SPREAD / LED_COUNT);
+    float rgb[3];
+    goodbyeColor(rgb);
+    const float centre = (LED_COUNT - 1) / 2.0f;
+
+    if (t < BYE_COLLAPSE_START) {
+        /* Fade in, then breathe: cosine between full and BYE_BREATH_MIN. */
         float level = 1.0f;
-        if (t > start)
-            level = max(0.0f, 1.0f - (t - start) / OFFLINE_LED_FADE);
-        leds::blend(i, 0, 30, 200, level * fadeIn);
+        if (t >= BYE_BREATH_START) {
+            float phase = (t - BYE_BREATH_START) / (float)BYE_BREATH_MS;
+            level = BYE_BREATH_MIN + (1.0f - BYE_BREATH_MIN) * (0.5f + 0.5f * cosf(phase * 2.0f * PI));
+        }
+        float fadeIn = t < BYE_FADE_IN_MS ? smoothstep(t / (float)BYE_FADE_IN_MS) : 1.0f;
+        for (int i = 0; i < LED_COUNT; i++)
+            leds::blend(i, rgb[0] * level, rgb[1] * level, rgb[2] * level, fadeIn);
+        return;
     }
+
+    if (t < BYE_GLOW_START) {
+        /* Collapse: the lit band shrinks from both ends into the middle. */
+        float s = smoothstep((t - BYE_COLLAPSE_START) / (float)BYE_COLLAPSE_MS);
+        float halfWidth = (1.0f - s) * (centre + 1.0f);
+        for (int i = 0; i < LED_COUNT; i++) {
+            float level = constrain(halfWidth - fabsf(i - centre) + 0.5f, 0.0f, 1.0f);
+            level = max(level, glowShare(i));   /* ends exactly where the glow starts */
+            setWarmed(i, rgb, BYE_WARM_MIX * s, level);
+        }
+        return;
+    }
+
+    /* Glow out in the centre with one last soft pulse, turning back to the base colour. */
+    float u = (t - BYE_GLOW_START) / (float)BYE_GLOW_MS;
+    /* Dim down, swell once more (the last "heartbeat"), then fade out. */
+    float dip = sinf(PI * min(u / BYE_PULSE_END, 1.0f));
+    float level = (1.0f - smoothstep(u)) * (1.0f - BYE_PULSE_DEPTH * dip);
+    float warm = BYE_WARM_MIX * (1.0f - u);
+    for (int i = 0; i < LED_COUNT; i++)
+        setWarmed(i, rgb, warm, level * glowShare(i));
 }
 
 /**
@@ -178,8 +276,13 @@ bool drawEffect()
         drawPartnerOnline(t);
         return true;
     case display::Effect::PartnerOffline:
-        if (t >= OFFLINE_MS)
+        if (t >= OFFLINE_MS) {
+            /* The lamp is dark now; let the base light fade in again instead of jumping.
+             * The base light was already drawn for this frame, so clear it as well. */
+            currentRgb[0] = currentRgb[1] = currentRgb[2] = 0.0f;
+            leds::clear();
             return false;
+        }
         drawPartnerOffline(t);
         return true;
     default:

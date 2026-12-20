@@ -17,7 +17,7 @@ enum class Effect : uint8_t {
     Delivered,       /**< Short flash in the sent colour. */
     NotDelivered,    /**< Two red flashes. */
     PartnerOnline,   /**< Rainbow spiral. */
-    PartnerOffline,  /**< Blue light going out LED by LED. */
+    PartnerOffline,  /**< Gentle good bye: breathing, collapsing to the middle, glowing out. */
 };
 
 /** @brief Connection status, shown instead of the base light when not Ok. */

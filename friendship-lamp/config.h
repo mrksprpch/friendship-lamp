@@ -38,6 +38,9 @@
 
 #define LED_PIN              D2        /**< GPIO4, via a 330 ohm resistor to DIN */
 #define LED_COUNT            30        /**< number of WS2812B LEDs */
+/** Mounting direction: 0 = first LED (data input) at the bottom of the lamp,
+ *  1 = first LED at the top. Directional animations then run the right way. */
+#define LED_STRIP_REVERSED   0
 
 /**
  * Current limit in mA for LEDs and ESP8266 together. The firmware dims the

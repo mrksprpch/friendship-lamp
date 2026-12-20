@@ -19,7 +19,7 @@
  *
  * Light signals:
  *   rainbow spiral      the other lamp came online
- *   blue light fading   the other lamp went offline
+ *   gentle good bye     the other lamp went offline
  *   one short flash     the other lamp received your colour
  *   two red flashes     the other lamp did NOT receive it
  *   pulsing purple      setup hotspot active

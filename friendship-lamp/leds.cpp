@@ -105,8 +105,11 @@ void show()
     float scale = (needed > budget) ? budget / needed : 1.0f;
     scale *= dimming * MAX_BRIGHTNESS / 255.0f;
 
-    for (int i = 0; i < LED_COUNT; i++)
-        strip.setPixelColor(i, frame[i][0] * scale, frame[i][1] * scale, frame[i][2] * scale);
+    for (int i = 0; i < LED_COUNT; i++) {
+        /* The frame buffer runs bottom to top; map it to the physical strip. */
+        int pixel = LED_STRIP_REVERSED ? LED_COUNT - 1 - i : i;
+        strip.setPixelColor(pixel, frame[i][0] * scale, frame[i][1] * scale, frame[i][2] * scale);
+    }
     strip.show();
 }
 

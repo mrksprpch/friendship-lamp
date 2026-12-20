@@ -33,7 +33,7 @@ broker in the cloud, encrypted with TLS.
 | Light signal | Meaning |
 |---|---|
 | Rainbow spiral (5 s) | The other lamp came online. |
-| Blue light going out LED by LED (3 s) | The other lamp went offline. |
+| Good bye: the current colour breathes twice, collapses into the middle and glows out (7 s) | The other lamp went offline. |
 | One short flash in the sent colour | The other lamp received your colour. |
 | Two red flashes | The other lamp did **not** receive it (offline, or no answer within 5 s). |
 | Pulsing purple | Setup hotspot active. |
@@ -85,6 +85,9 @@ MPR121:  3.3V → 3V3   GND → GND   SDA → D6   SCL → D5   ADD → GND   IR
   flicker, add a 74AHCT125 level shifter, or power the strip through a 1N4001
   diode (about 4.3 V), which makes 3.3 V a valid "high".
 - **Pins:** D2, D5 and D6 do not interfere with booting.
+- **Mounting direction:** if the first LED (data input) sits at the top of the
+  lamp, set `LED_STRIP_REVERSED 1` in `config.h` so that animations run the
+  right way.
 - **Touch plate:** large plates work; the firmware calibrates the MPR121 at
   power-up. Do not touch the plate while plugging the lamp in.
 
