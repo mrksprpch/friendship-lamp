@@ -144,13 +144,14 @@ void sendColor(uint16_t hue)
 }
 
 /**
- * @brief Current hue of the colour wheel while holding.
+ * @brief Hue of the colour wheel at a given time while holding.
+ * @param now Time in ms (millis()).
  * @return Hue that started at the colour shown when the hold began and
  *         turns once every COLOR_CYCLE_S seconds.
  */
-uint16_t cycleHue()
+uint16_t cycleHue(uint32_t now)
 {
-    uint32_t elapsed = millis() - cycleStartMs;
+    uint32_t elapsed = now - cycleStartMs;
     return cycleStartHue + (uint16_t)(elapsed * 65536ULL / (COLOR_CYCLE_S * 1000UL));
 }
 
@@ -194,10 +195,12 @@ void onHoldStart(uint8_t tapsBefore)
 
 /**
  * @brief Finish the colour wheel: show the colour, and send or store it.
+ * @param liftedAt When the finger was lifted, in ms. The gesture is reported
+ *                 slightly later, when the wheel has already moved on.
  */
-void onHoldEnd()
+void onHoldEnd(uint32_t liftedAt)
 {
-    uint16_t hue = cycleHue();
+    uint16_t hue = cycleHue(liftedAt);
     bool storeAsOwn = cycle == Cycle::Own || HOLD_SAVES_COLOR;
 
     if (storeAsOwn) {
@@ -227,7 +230,7 @@ void handleGestures()
         onHoldStart(g.count);
         break;
     case gestures::Event::HoldEnd:
-        onHoldEnd();
+        onHoldEnd(g.time);
         break;
     default:
         break;
@@ -378,6 +381,6 @@ void loop()
     clock_time::loop();
     mqtt_link::loop();
     handleGestures();
-    display::render(currentStatus(), cycle != Cycle::None, cycleHue());
+    display::render(currentStatus(), cycle != Cycle::None, cycleHue(millis()));
     delay(1);
 }

@@ -32,7 +32,8 @@
 #define MQTT_PORT            8883      /**< MQTT over TLS */
 #define MQTT_TOPIC_ROOT      "friendship-lamp" /**< first topic level; must be the same on both lamps */
 #define MQTT_KEEPALIVE_S     5         /**< partner goes "offline" ~1.5x this after losing power */
-#define MQTT_RETRY_MS        5000      /**< pause between connection attempts */
+#define MQTT_RETRY_MS        5000      /**< first pause between connection attempts */
+#define MQTT_RETRY_MAX_MS    60000     /**< the pause doubles after each failure up to this */
 
 /* ---- LEDs --------------------------------------------------------------- */
 
@@ -66,11 +67,14 @@
  * A touch starts when the difference rises above TOUCH_THRESHOLD. It ends when
  * the difference drops below RELEASE_THRESHOLD or below RELEASE_PERCENT of the
  * peak of the current touch. The relative rule lets large touch plates detect
- * the short gap of a fast double tap.
+ * the short gap of a fast double tap. Once a touch has become a hold (HOLD_MS),
+ * the more tolerant HOLD_RELEASE_PERCENT applies, so that pressing less firmly
+ * does not end the hold.
  */
 #define TOUCH_THRESHOLD      40        /**< difference that starts a touch */
 #define RELEASE_THRESHOLD    20        /**< difference below which a touch always ends */
 #define RELEASE_PERCENT      60        /**< touch ends below this share (%) of its peak */
+#define HOLD_RELEASE_PERCENT 25        /**< same, but during a hold */
 
 #define TOUCH_CALIBRATE      1         /**< 1 = own charge calibration instead of MPR121 auto-config */
 #define TOUCH_DEBUG          0         /**< 1 = log sensor readings every 0.5 s */

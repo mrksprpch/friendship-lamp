@@ -185,7 +185,10 @@ durations, calibration, raw MQTT messages).
 - `state=-2 tls=0`: broker not reachable. The following lines show whether DNS,
   the port or the TLS handshake fails. Check `MQTT_HOST` (lamp pulses orange).
 - `tls=` between 33 and 63: certificate problem (lamp pulses red).
-- `Touch: MPR121 not found`: check the I²C wiring and that ADD is connected to GND.
+- `MPR121 not found` or `MPR121 does not answer`: check the I²C wiring and that
+  ADD is connected to GND. The lamp tries again every 2 seconds.
+- `MPR121 has stopped`: the touch sensor was reset, e.g. by a static discharge
+  into the plate. The lamp restarts it with its previous calibration.
 - Touch too sensitive or not sensitive enough: set `TOUCH_DEBUG 1` in
   `config.h` to print the sensor readings, then adjust `TOUCH_THRESHOLD`,
   `RELEASE_THRESHOLD` and `RELEASE_PERCENT`.

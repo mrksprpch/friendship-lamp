@@ -100,10 +100,12 @@ void show()
     float budget = MAX_MILLIAMPS - MA_CONTROLLER - LED_COUNT * MA_IDLE_PER_LED;
     if (budget < MIN_LED_BUDGET)
         budget = MIN_LED_BUDGET;
-    float needed = sum * (MA_PER_CHANNEL / 255.0f) * dimming;
+    /* Brightness the strip gets before the current limit: dimming and MAX_BRIGHTNESS. */
+    float brightness = dimming * MAX_BRIGHTNESS / 255.0f;
+    float needed = sum * (MA_PER_CHANNEL / 255.0f) * brightness;
 
     float scale = (needed > budget) ? budget / needed : 1.0f;
-    scale *= dimming * MAX_BRIGHTNESS / 255.0f;
+    scale *= brightness;
 
     for (int i = 0; i < LED_COUNT; i++) {
         /* The frame buffer runs bottom to top; map it to the physical strip. */

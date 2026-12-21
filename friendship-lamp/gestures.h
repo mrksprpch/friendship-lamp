@@ -23,6 +23,7 @@ enum class Event : uint8_t {
 struct Gesture {
     Event event;    /**< What happened. */
     uint8_t count;  /**< Taps: number of taps. HoldStart: taps right before the hold. Otherwise 0. */
+    uint32_t time;  /**< HoldEnd: when the finger was lifted, in ms (millis()). Otherwise 0. */
 };
 
 /**

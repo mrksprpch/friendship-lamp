@@ -52,7 +52,8 @@ void begin(const char *deviceId, const Handlers &handlers);
  * @brief Connect or reconnect, process messages and acknowledgement timeouts.
  *
  * Call this from loop(). Connection attempts start once Wi-Fi is connected
- * and the clock is set, and are repeated every MQTT_RETRY_MS.
+ * and the clock is set. After a failure they are repeated with growing pauses,
+ * from MQTT_RETRY_MS up to MQTT_RETRY_MAX_MS.
  */
 void loop();
 

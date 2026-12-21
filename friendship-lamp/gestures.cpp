@@ -16,10 +16,18 @@
 namespace {
 
 constexpr const char *TAG = "gesture";
-constexpr uint32_t DEBOUNCE_MS = 30;
+/*
+ * Taps need no debouncing here: the touch detector already has hysteresis,
+ * and a delay would swallow the short gap between fast taps. A running hold
+ * ends only after the finger has been off for this long, so that a short dip
+ * in the reading does not split one hold into two gestures.
+ */
+constexpr uint32_t HOLD_RELEASE_MS = 150;
+/* Shorter touches are electrical glitches, not taps (a quick tap takes about 90 ms). */
+constexpr uint32_t MIN_TAP_MS = 30;
 
 bool lastRaw = false;
-bool pressed = false;        /* debounced touch state */
+bool pressed = false;        /* touch state as seen by the gesture logic */
 bool pressing = false;       /* current touch may still become a tap */
 bool holding = false;        /* current touch has become a hold */
 uint32_t lastRawChange = 0;
@@ -42,7 +50,7 @@ Gesture update()
     }
 
     bool changed = false;
-    if (now - lastRawChange > DEBOUNCE_MS && raw != pressed) {
+    if (raw != pressed && (raw || !holding || now - lastRawChange >= HOLD_RELEASE_MS)) {
         pressed = raw;
         changed = true;
     }
@@ -59,7 +67,7 @@ Gesture update()
         uint8_t taps = tapCount;
         tapCount = 0;
         LOG_I(TAG, "hold (after %u tap(s))", taps);
-        return { Event::HoldStart, taps };
+        return { Event::HoldStart, taps, 0 };
     }
 
     if (changed && !pressed) {
@@ -68,9 +76,11 @@ Gesture update()
         bool wasPressing = pressing;
         holding = false;
         pressing = false;
-        if (wasHolding)
-            return { Event::HoldEnd, 0 };
-        if (wasPressing) {
+        if (wasHolding) {
+            LOG_I(TAG, "hold ended");
+            return { Event::HoldEnd, 0, lastRawChange };
+        }
+        if (wasPressing && now - pressStart >= MIN_TAP_MS) {
             tapCount++;
             lastTapEnd = now;
         }
@@ -80,10 +90,10 @@ Gesture update()
         uint8_t taps = tapCount;
         tapCount = 0;
         LOG_I(TAG, "%u tap(s)", taps);
-        return { Event::Taps, taps };
+        return { Event::Taps, taps, 0 };
     }
 
-    return { Event::None, 0 };
+    return { Event::None, 0, 0 };
 }
 
 }  /* namespace gestures */

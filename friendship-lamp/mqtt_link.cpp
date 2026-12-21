@@ -216,20 +216,31 @@ void diagnoseConnection()
 }
 
 /**
- * @brief Connect to the broker if needed, at most every MQTT_RETRY_MS.
+ * @brief Connect to the broker if needed.
+ *
+ * A failed attempt can block for several seconds (DNS, TCP, TLS handshake),
+ * during which the lamp neither animates nor reacts to touch. So the pause
+ * after a failed attempt starts at MQTT_RETRY_MS and doubles each time, up to
+ * MQTT_RETRY_MAX_MS. It starts over when Wi-Fi comes back.
  *
  * On success, subscribes to all topics and announces "online". The last
  * will makes the broker announce "offline" when this lamp disappears.
  */
 void connect()
 {
-    static uint32_t lastAttempt = 0;
+    static uint32_t lastAttempt = 0;             /* end of the last attempt */
+    static uint32_t pause = 0;                   /* wait this long after it; 0 = try at once */
+    static uint32_t retryDelay = MQTT_RETRY_MS;  /* pause after the next failure */
 
-    if (mqtt.connected() || WiFi.status() != WL_CONNECTED || !clock_time::isValid())
+    if (WiFi.status() != WL_CONNECTED) {
+        pause = 0;
+        retryDelay = MQTT_RETRY_MS;
         return;
-    if (lastAttempt != 0 && millis() - lastAttempt < MQTT_RETRY_MS)
+    }
+    if (mqtt.connected() || !clock_time::isValid())
         return;
-    lastAttempt = millis();
+    if (millis() - lastAttempt < pause)
+        return;
 
     String clientId = String("flamp-") + ownId;
     LOG_I(TAG, "connecting to %s:%d", MQTT_HOST, MQTT_PORT);
@@ -239,6 +250,10 @@ void connect()
                      topicOwnStatus.c_str(), 1, true, "offline")) {
         LOG_I(TAG, "connected as %s, group \"%s\"", clientId.c_str(), LAMP_GROUP);
         fatalError = false;
+        /* Keep a pause here too, in case the broker drops the connection right away. */
+        lastAttempt = millis();
+        pause = MQTT_RETRY_MS;
+        retryDelay = MQTT_RETRY_MS;
         mqtt.subscribe(topicCommand.c_str(), 1);
         mqtt.subscribe(topicAck.c_str(), 1);
         mqtt.subscribe((topicStatusPrefix + "+").c_str(), 1);
@@ -246,16 +261,23 @@ void connect()
         return;
     }
 
+    pause = retryDelay;
+    retryDelay = min(retryDelay * 2, (uint32_t)MQTT_RETRY_MAX_MS);
+
     int state = mqtt.state();
     int tlsError = tlsClient.getLastSSLError();
     /* States 1..5: broker refused (e.g. credentials); TLS errors 33..63: certificate. */
     fatalError = (state >= 1 && state <= 5) || (tlsError >= 33 && tlsError <= 63);
     if (fatalError)
-        LOG_E(TAG, "connection refused, state=%d tls=%d - check credentials/certificate", state, tlsError);
+        LOG_E(TAG, "connection refused, state=%d tls=%d - check credentials/certificate, retry in %lu s",
+              state, tlsError, (unsigned long)(pause / 1000));
     else
-        LOG_W(TAG, "connection failed, state=%d tls=%d", state, tlsError);
+        LOG_W(TAG, "connection failed, state=%d tls=%d, retry in %lu s",
+              state, tlsError, (unsigned long)(pause / 1000));
     if (state == MQTT_CONNECTION_TIMEOUT || state == MQTT_CONNECT_FAILED)
         diagnoseConnection();
+    /* Count the pause from here: the attempt itself may have taken longer than the pause. */
+    lastAttempt = millis();
 }
 
 }  /* namespace */
